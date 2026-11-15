@@ -95,17 +95,9 @@ if(treatVarsAsIndep){
 	names(resSigmaVect) <- as.vector(resSigma.names[!lower.tri(resSigma)])
 }
 jParVect <- c(parVect,resSigmaVect)
-# An externally ranged parameter never has its border determined, so the only
-# thing left that would use its parscale is the MLE optimisation. When we are not
-# optimising, we do not determine one.
-parscaleSkip <- rep(FALSE,length(jParVect))
-names(parscaleSkip) <- names(jParVect)
-if(skipParMLE){
-	# index over the whole of jParVect. A logical index only as long as parVect
-	# would be recycled over the resSigmaVect tail and skip covariance entries
-	# that have nothing to do with any external range.
-	parscaleSkip[names(jParVect)%in%externalRangeParmNames] <- TRUE
-}
+parscaleSkipReason <- funParscaleSkipReason(names(parVect),names(resSigmaVect),
+																			 externalRangeParmNames,skipParMLE)
+parscaleSkip <- !is.na(parscaleSkipReason)
 
 # start cluster ####
 source('clusterHelp.R')
@@ -262,8 +254,9 @@ while(newMaxFound){
 		devToolsMarkSection('parscale determination',cl)
 		cat('Determining parscales...\n')
 		if(sum(parscaleSkip)>0){
-			cat(sprintf('Skipping parscale determination for %i parameters with external ranges.\n',
-									sum(parscaleSkip)))
+			cat(sprintf('Skipping parscale determination for %i parameters with external ranges and %i residual variances, which only the MLE uses.\n',
+									sum(parscaleSkipReason%in%'skippedExternalRange'),
+									sum(parscaleSkipReason%in%'skippedNoMLE')))
 		}
 		iterations <- 0
 		parallelParscale <- T
@@ -392,7 +385,7 @@ while(newMaxFound){
 		cat('saving ParScale...')
 		# The status travels with the values, so a later run can tell a parameter that
 		# was never tried from one that was tried and could not be determined.
-		parscaleStatus.jParVect <- ifelse(parscaleSkip,'skippedExternalRange',
+		parscaleStatus.jParVect <- ifelse(parscaleSkip,parscaleSkipReason,
 																			ifelse(problemCases,'notDetermined','determined'))
 		# names off parscale.all, not off jParVect: kickParmsParScaleDet rebuilds
 		# jParVect shorter above, while parscale.all still spans what was determined

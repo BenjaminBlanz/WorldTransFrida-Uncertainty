@@ -444,6 +444,21 @@ funParBoundsForSampleParms <- function(sampleParms,frida_info){
 	return(parBounds)
 }
 
+# Why an entry of jParVect gets no parscale determination, NA for those that get
+# one. An externally ranged parameter never has its border determined, so only
+# the MLE would use its parscale, as for the residual variances.
+# e.g. parameters a,b with b externally ranged, residual variance s, and
+# skipParMLE give c(a=NA,b='skippedExternalRange',s='skippedNoMLE')
+funParscaleSkipReason <- function(parNames,resSigmaNames,externalRangeParmNames,skipParMLE){
+	reason <- rep(NA_character_,length(parNames)+length(resSigmaNames))
+	names(reason) <- c(parNames,resSigmaNames)
+	if(skipParMLE){
+		reason[parNames[parNames%in%externalRangeParmNames]] <- 'skippedExternalRange'
+		reason[resSigmaNames] <- 'skippedNoMLE'
+	}
+	return(reason)
+}
+
 # The parscales a previous run determined, as a list of the values, a logical
 # saying which of them are remembered failures, and whether that run sampled the
 # same parameters as this one.
