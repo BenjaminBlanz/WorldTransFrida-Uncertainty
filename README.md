@@ -44,6 +44,16 @@ The shell script that creates the scripts is currently called **```submit_Uncert
 - If you want to use the scales and ranges from a different experiment, a respective switch can be set to true and the reference experiment ID has to be given.
 - If you designed specific new input files for the analysis (e.g. a policy file), you can define them here too.
 
+#### Running several policies
+```--pol``` takes several policy files, as names in ```FRIDA-configs/``` or paths to them, and submits one run each:
+
+```sh
+./submit_UncertaintyAnalysisLevante.sh -s BCP --pol FRIDA-configs/policy_BCP_*.csv
+```
+
+- ```policyFile``` in the input section can likewise list several names, separated by spaces, or hold a wildcard.
+- A failed submit does not stop the others. The summary at the end names it, and the script exits with an error.
+
 #### Running given sample points
 A csv of sample points, e.g. a Saltelli design, runs in place of the sobol sequence with ```--samplePointsFile```:
 

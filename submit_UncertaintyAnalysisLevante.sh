@@ -62,6 +62,7 @@ symmetricRanges=Min
 FRIDA='FRIDAforUncertaintyAnalysis'
 
 # These need to be located in the FRIDA-configs/ folder!
+# policyFile can list several files separated by spaces, or a wildcard, one run each
 policyFile='policy_EMB.csv'
 climateFeedbackFile='ClimateFeedback_On.csv'
 climateSTAOverrideFile='ClimateSTAOverride_Off.csv'
@@ -113,7 +114,8 @@ ones currently set.
       --cpps, --copyParmRangesAndScales VAL  copy parameter ranges and scales, true/false [${copyParmRangesAndScales}]
       --cpsp, --copySamplePoints VAL         copy sample points, true/false [${copySamplePoints}]
       --frida, --FRIDA DIR                   FRIDA model folder [${FRIDA}]
-      --pol, --policyFile FILE               policy, in FRIDA-configs/ [${policyFile}]
+      --pol, --policyFile FILE...            policies, names in FRIDA-configs/ or paths to them,
+                                             e.g. FRIDA-configs/policy_BCP_*.csv, one run each [${policyFile}]
       --cfb, --climateFeedbackFile FILE      climate feedback switches, in FRIDA-configs/ [${climateFeedbackFile}]
       --sta, --climateSTAOverrideFile FILE   STA override, in FRIDA-configs/ [${climateSTAOverrideFile}]
       --stats, --climateSTAOverrideFileTS FILE  STA override time series, in FRIDA-configs/ [${climateSTAOverrideFileTS}]
@@ -139,6 +141,8 @@ EOF
 
 # options a samplePointsFile sets itself, when given on the command line
 replacedBySamplePoints=''
+# the runs of several policies are submitted with these
+args=("$@")
 while [ $# -gt 0 ]; do
   case "$1" in
     --help)
@@ -208,7 +212,15 @@ while [ $# -gt 0 ]; do
     	excludeParmFile="$2"
       ;;
     --pol|--policyFile)
-      policyFile="$2"
+      # every value up to the next option
+      policies=()
+      policiesGiven=true
+      while [ $# -gt 1 ] && [ "${2#-}" = "$2" ]; do
+        policies+=("$2")
+        shift
+      done
+      shift
+      continue
       ;;
     --cfb|--climateFeedbackFile)
       climateFeedbackFile="$2"
@@ -256,6 +268,45 @@ while [ $# -gt 0 ]; do
   shift
   shift
 done
+
+#############################################################################
+########              One run per policy file                      ##########
+#############################################################################
+
+if [ -z "${policiesGiven}" ]; then
+  # unquoted, to split a list and expand a wildcard
+  policies=( ${policyFile} )
+fi
+policyNames=()
+for p in "${policies[@]}"; do
+  [ -z "${p}" ] && continue
+  name="${p##*/}"
+  if [ ! -f "FRIDA-configs/${name}" ] || { [ "${name}" != "${p}" ] && [ ! "${p}" -ef "FRIDA-configs/${name}" ]; }; then
+    echo "Error: '${p}' is not a policy file in FRIDA-configs/"
+    exit 1
+  fi
+  case " ${policyNames[*]} " in
+    *" ${name} "*) ;;
+    *) policyNames+=("${name}");;
+  esac
+done
+
+if [ ${#policyNames[@]} -gt 1 ]; then
+  echo "Submitting ${#policyNames[@]} policy runs:"
+  printf '  %s\n' "${policyNames[@]}"
+  failed=()
+  for i in "${!policyNames[@]}"; do
+    echo "=== Policy run $((i+1)) of ${#policyNames[@]}: ${policyNames[i]}"
+    bash "$0" "${args[@]}" --pol "${policyNames[i]}" || failed+=("${policyNames[i]}")
+  done
+  echo "Submitted $(( ${#policyNames[@]} - ${#failed[@]} )) of ${#policyNames[@]} policy runs"
+  if [ ${#failed[@]} -gt 0 ]; then
+    echo "Failed: ${failed[*]}"
+    exit 1
+  fi
+  exit 0
+fi
+policyFile="${policyNames[0]}"
 
 #############################################################################
 ########              Validate input files                         ##########
