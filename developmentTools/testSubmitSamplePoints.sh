@@ -67,6 +67,9 @@ check 'the config runs 3 samples' "grep -q '^numSample <- 3$' '$config'"
 check 'from the csv' "grep -qF \"name.samplePointsFile <- 'pts.csv'\" '$config'"
 check 'with its frida_info as info file' "grep -qF \"name.frida_info <- '$expID-samplePointsParms.csv'\" '$config'"
 check 'and as external ranges' "grep -qF \"name.frida_external_ranges <- '$expID-samplePointsParms.csv'\" '$config'"
+check 'notes on its parameters go to the output folder' "grep -qF 'p.b[1]' '$out/samplePointsNotes.csv'"
+check 'the console points to them instead of listing them' \
+	"[ \$(grep -c 'samplePointsNotes.csv' '$tmp/log') -eq 1 ] && ! grep -qF 'p.b[1]' '$tmp/log'"
 check 'nothing staged is left behind' "[ -z \"\$(ls -A '$repo/workOutput' | grep samplePoints)\" ]"
 
 echo 'resubmitting'

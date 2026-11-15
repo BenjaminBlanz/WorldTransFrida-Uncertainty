@@ -117,8 +117,13 @@ check('one row per column, in column order',identical(p$Variable,c('p.a[1]','p.b
 check('Value is the model default',identical(p$Value,c(2,5)))
 check('Min and Max span the sampled values',identical(p$Min,c(1,2))&&p$Max[1]==3)
 check('a default outside them widens the range to include it',p$Max[2]==5,p$Max[2])
-check('and that is printed',any(grepl('p.b[1]',printed,fixed=TRUE))&&
-				!any(grepl('p.a[1]',printed,fixed=TRUE)),paste(printed,collapse='\n'))
+check('without printing anything',length(printed)==0,paste(printed,collapse='\n'))
+notes <- NULL
+msg <- errorOf(notes <- funSamplePointsNotes(r$samplePoints,p))
+check('the notes list the default outside the sampled values',!is.null(notes)&&
+				identical(notes$Variable,'p.b[1]')&&notes$note=='model value outside the sampled values'&&
+				notes$modelValue==5&&notes$sampledMin==2&&notes$sampledMax==4,
+			ifelse(is.null(notes),msg,paste(capture.output(print(notes)),collapse='\n')))
 checkError('a parameter the model does not have stops, naming it',
 					 funSamplePointsParms(r$samplePoints,info[-1,]),'p\\.a\\[1\\]')
 
@@ -147,9 +152,14 @@ fixedParms <- NULL
 printed <- character(0)
 msg <- errorOf(printed <- capture.output(fixedParms <- funSamplePointsParms(fixed$samplePoints,info)))
 check('the frida_info of the points takes it',is.na(msg),msg)
-check('and its value is printed',
-			any(grepl('p.b[1]: 5 in every run',printed,fixed=TRUE))&&
-				any(grepl('p.c[1]: 4 in every run',printed,fixed=TRUE)),paste(printed,collapse='\n'))
+check('without printing anything',length(printed)==0,paste(printed,collapse='\n'))
+fixedNotes <- NULL
+msg <- errorOf(fixedNotes <- funSamplePointsNotes(fixed$samplePoints,fixedParms))
+check('the notes list it with its value',!is.null(fixedNotes)&&
+				setequal(fixedNotes$Variable[fixedNotes$note=='one value in every run'],c('p.b[1]','p.c[1]'))&&
+				fixedNotes$sampledMin[fixedNotes$Variable=='p.c[1]']==4&&
+				fixedNotes$modelValue[fixedNotes$Variable=='p.c[1]']==1,
+			ifelse(is.null(fixedNotes),msg,paste(capture.output(print(fixedNotes)),collapse='\n')))
 # the globals config.R sets for a run of supplied points
 location.frida.info <- tmp
 frida_info_type <- 'user'

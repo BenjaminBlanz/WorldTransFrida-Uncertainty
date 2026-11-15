@@ -795,8 +795,8 @@ while(newMaxFound){
 		cat('done\n')
 		fixedParms <- colnames(samplePoints)[apply(samplePoints,2,function(x){all(x==x[1])})]
 		if(length(fixedParms)>0){
-			cat(sprintf('  %i parameters have one value in every run: %s\n',
-									length(fixedParms),paste(fixedParms,collapse=', ')))
+			cat(sprintf('  %i parameters have one value in every run, see samplePointsNotes.csv\n',
+									length(fixedParms)))
 		}
 	} else {
 		samplePoints <- generateSobolSequenceForSampleParms(sampleParms,numSample,

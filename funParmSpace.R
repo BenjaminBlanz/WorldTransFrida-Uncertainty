@@ -864,18 +864,28 @@ funSamplePointsParms <- function(samplePoints,parameterInfo){
 	parms <- data.frame(Variable=vars,
 											Value=parameterInfo$Value[match(vars,parameterInfo$Variable)],
 											Min=unname(sampledMin),Max=unname(sampledMax))
-	constant <- which(sampledMin==sampledMax)
-	for(p.i in constant){
-		cat(sprintf('%s: %g in every run, model value %g\n',parms$Variable[p.i],parms$Min[p.i],parms$Value[p.i]))
-	}
-	widened <- setdiff(which(parms$Value<parms$Min|parms$Value>parms$Max),constant)
-	for(p.i in widened){
-		cat(sprintf('%s: model value %g outside the sampled range [%g, %g], range widened to include it\n',
-								parms$Variable[p.i],parms$Value[p.i],parms$Min[p.i],parms$Max[p.i]))
-	}
 	parms$Min <- pmin(parms$Min,parms$Value)
 	parms$Max <- pmax(parms$Max,parms$Value)
 	return(parms)
+}
+
+# The parameters of supplied sample points that have one value in every run, or
+# whose model value lies outside their sampled values, for samplePointsNotes.csv.
+# parms is what funSamplePointsParms made of the points.
+# e.g. a column of 4s whose model value is 1 gives the row
+# Variable, modelValue 1, sampledMin 4, sampledMax 4, note 'one value in every run'
+funSamplePointsNotes <- function(samplePoints,parms){
+	notes <- data.frame(Variable=colnames(samplePoints),
+											modelValue=parms$Value[match(colnames(samplePoints),parms$Variable)],
+											sampledMin=unname(apply(samplePoints,2,min)),
+											sampledMax=unname(apply(samplePoints,2,max)),
+											note=NA_character_)
+	outside <- notes$modelValue<notes$sampledMin|notes$modelValue>notes$sampledMax
+	notes$note[outside] <- 'model value outside the sampled values'
+	notes$note[notes$sampledMin==notes$sampledMax] <- 'one value in every run'
+	notes <- notes[!is.na(notes$note),]
+	rownames(notes) <- NULL
+	return(notes)
 }
 
 # The supplied sample points runPrepareSamplePoints.R put into the output folder,
