@@ -57,7 +57,9 @@ out="$repo/workOutput/$expID"
 echo 'a csv with Case'
 submit --samplePointsFile pts.csv -n 99 -s spTest
 check 'the submit succeeds' "[ $? -eq 0 ]"
-check 'numSample comes from the csv, not -n' "[ -d '$out' ] && grep -q 'numSample 3' '$tmp/log'"
+check 'numSample comes from the csv, not -n' "[ -d '$out' ]"
+check 'the ignored -n is noted' "grep -q '^Note: -n 99 ignored' '$tmp/log'"
+check 'and numSample is not printed again' "! grep -q 'numSample' '$tmp/log'"
 check 'the points are in the output folder' "[ -f '$out/suppliedSamplePoints.RDS' ]"
 check 'the Case labels too, one per run' \
 	"[ \"\$(zcat '$out/runCases.csv.gz' | head -1)\" = 'id,Case' ] && [ \$(zcat '$out/runCases.csv.gz' | wc -l) -eq 4 ]"
@@ -75,6 +77,7 @@ check 'nothing staged is left behind' "[ -z \"\$(ls -A '$repo/workOutput' | grep
 echo 'resubmitting'
 submit --samplePointsFile pts.csv -s spTest
 check 'the same csv again is accepted' "[ $? -eq 0 ]"
+check 'without -n nothing is noted about it' "! grep -q -e 'Note: -n' -e 'numSample' '$tmp/log'"
 LC_ALL=C submit --samplePointsFile pts.csv -s spTest
 check 'also from a session with another locale' "[ $? -eq 0 ]"
 sed -i 's/^B:1,3,4$/B:1,3,5/' "$repo/pts.csv"

@@ -153,6 +153,7 @@ while [ $# -gt 0 ]; do
       ;;
     -n|--numSample)
       numSample="$2"
+      numSampleGiven="$2"
       ;;
     -k|--chunkSizePerWorker)
       chunkSizePerWorker="$2"
@@ -352,10 +353,10 @@ if [ -n "${samplePointsFile}" ]; then
     echo "Error: the sample points in ${samplePointsFile} can not be used, see above"
     exit 1
   fi
-  echo "${prepOut}"
+  echo "${prepOut}" | sed '$d'
   fileNumSample=$(echo "${prepOut}" | tail -1 | sed -n 's/^numSample=//p')
-  if [ "${fileNumSample}" != "${numSample}" ]; then
-    echo "numSample ${fileNumSample} from ${samplePointsFile}, in place of ${numSample}"
+  if [ -n "${numSampleGiven}" ]; then
+    echo "Note: -n ${numSampleGiven} ignored, the ${fileNumSample} rows of ${samplePointsFile} are the runs"
   fi
   numSample=${fileNumSample}
 fi
