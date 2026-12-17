@@ -361,6 +361,16 @@ orderOfMagNegLLErrorFun <- function(delta,par.i){
 	jParVect.i[par.i] <- jParVect[par.i] + delta
 	return(abs(baseNegLL-jnegLLikelihood.f(jParVect.i))-1)
 }
+
+# The step in one parameter that moves the negative log likelihood of the default
+# run by one, the scale the MLE and the border search step in. Steps of 10^k are
+# tried from the lowest order up until the response first reaches one, then the
+# step is bisected between that order and the last one below it. That bracket
+# holds a crossing however the response runs inside it, also where the default is
+# not at the optimum and the likelihood first improves. Without a crossing upwards
+# the search runs downwards and returns the size of the step.
+# e.g. a negative log likelihood of (x/3e8)^2 around the default gives about 3e8,
+# one of 3.13e-17*x*(x-2.55e8) about 3.46e8
 funFindParScale <- function(par.i,niter=100,useOrdersOfMagGuesses=F){
 	if(!useOrdersOfMagGuesses|length(ordersOfMagGuesses)<par.i){
 		# the fallback sweep, bounded per parameter
@@ -381,46 +391,80 @@ funFindParScale <- function(par.i,niter=100,useOrdersOfMagGuesses=F){
 	ordersOfMag <- minOrderOfMag:maxOrderOfMag
 	cat(sprintf('%4i %-50s ... magscale:     ',
 							par.i,substr(names(jParVect)[par.i],1,50)))
-	ordersOfMagDeltRes <- c()
-	ordersOfMagNegLLResp <- c()
-	# secant starts every sweep below from x0=0, and the value there is known
-	# without asking the model: orderOfMagNegLLErrorFun(0,par.i) puts jParVect back
-	# exactly as it was, so jnegLLikelihood.f returns baseNegLL and the whole
-	# expression is abs(baseNegLL-baseNegLL)-1.
+	# The value at a step of zero is known without asking the model:
+	# orderOfMagNegLLErrorFun(0,par.i) puts jParVect back exactly as it was, so
+	# jnegLLikelihood.f returns baseNegLL and the whole expression is
+	# abs(baseNegLL-baseNegLL)-1.
 	negLLErrorAtZero <- -1
-	for(ord.i in 1:length(ordersOfMag)){
-		cat(sprintf('\b\b\b\b\b\b\b\b\b\b%+10.1e',10^ordersOfMag[ord.i]))
-		secantRes <- secant(orderOfMagNegLLErrorFun,x0=0,
-																				x1=10^ordersOfMag[ord.i],
-																				f0=negLLErrorAtZero,
-																				niter=niter,
-																				doWarn=F,tol=1e-2,par.i=par.i,
-																				hasToBePositive=T)
-		ordersOfMagDeltRes[ord.i] <- secantRes
-		# secant reports the value at the point it hands back; the returns that never
-		# evaluated that point leave it unset, and those still have to be measured.
-		respFromSecant <- attr(secantRes,'fval')
-		ordersOfMagNegLLResp[ord.i] <- if(is.null(respFromSecant)){
-			orderOfMagNegLLErrorFun(ordersOfMagDeltRes[ord.i],par.i)
-		} else {
-			respFromSecant
-		}
-		if(!is.na(ordersOfMagNegLLResp[ord.i])&&!is.nan(ordersOfMagNegLLResp[ord.i])&&
-			 abs(ordersOfMagNegLLResp[ord.i])<responseTolerance){
+	retScale <- NA
+	for(direction in c(1,-1)){
+		retScale <- funParScaleInDirection(par.i,direction*10^ordersOfMag,negLLErrorAtZero,niter)
+		if(!is.na(retScale)){
 			break
 		}
 	}
-	if(sum(is.na(ordersOfMagDeltRes))==length(ordersOfMagDeltRes) ||
-		 length(ordersOfMagDeltRes)==0){
-		cat(sprintf('\r%4i %-50s ... %+e                     \n',
-								par.i,substr(names(jParVect)[par.i],1,50),NA))
-		return(NA)
-	} else {
-		retScale <- ordersOfMagDeltRes[which.min(abs(ordersOfMagNegLLResp))]
-		cat(sprintf('\r%4i %-50s ... %+e                     \n',
-								par.i,substr(names(jParVect)[par.i],1,50),retScale))
-		return(ordersOfMagDeltRes[which.min(abs(ordersOfMagNegLLResp))])
+	retScale <- abs(retScale)
+	cat(sprintf('\r%4i %-50s ... %+e                     \n',
+							par.i,substr(names(jParVect)[par.i],1,50),retScale))
+	return(retScale)
+}
+
+# The step among steps, or between two of them, at which the response of
+# funFindParScale crosses zero, NA if it does not. steps all have one sign and
+# grow in size. A step whose runs fail counts as beyond the crossing. Where the
+# response jumps across zero, as from below it into failed runs, the step with the
+# smallest response is returned once the bracket is narrower than 0.1 %.
+# e.g. steps 10^(5:9) for a response of (x/3e8)^2-1 give about 3e8
+funParScaleInDirection <- function(par.i,steps,responseAtZero,niter){
+	# a failed run's negative log likelihood is the marker -logLike.failedRun
+	failed <- function(r){!is.finite(r)||r>=.Machine$double.xmax/4}
+	bestStep <- NA
+	bestResp <- Inf
+	evaluate <- function(x){
+		r <- orderOfMagNegLLErrorFun(x,par.i)
+		if(!failed(r)&&abs(r)<abs(bestResp)){
+			bestStep <<- x
+			bestResp <<- r
+		}
+		return(r)
 	}
+	lo <- 0
+	hi <- NA
+	for(x in steps){
+		cat(sprintf('\b\b\b\b\b\b\b\b\b\b%+10.1e',x))
+		r <- evaluate(x)
+		if(!failed(r)&&abs(r)<responseTolerance){
+			return(x)
+		}
+		if(failed(r)||r>0){
+			hi <- x
+			break
+		}
+		lo <- x
+	}
+	if(is.na(hi)){
+		return(NA)
+	}
+	for(i in seq_len(niter)){
+		if(lo!=0&&abs(hi/lo)-1<1e-3){
+			break
+		}
+		# down by orders until the response is below one, then halving in log space
+		mid <- if(lo==0){hi/10}else{sign(hi)*sqrt(lo*hi)}
+		r <- evaluate(mid)
+		if(!failed(r)&&abs(r)<responseTolerance){
+			return(mid)
+		}
+		if(failed(r)||r>0){
+			hi <- mid
+		} else {
+			lo <- mid
+		}
+	}
+	if(is.finite(bestResp)&&bestResp>responseAtZero+responseTolerance){
+		return(bestStep)
+	}
+	return(NA)
 }
 
 # verify cached parscales
